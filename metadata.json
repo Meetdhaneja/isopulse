@@ -1,0 +1,6 @@
+{
+  "name": "Isopulse",
+  "description": "Offline-first ambient recovery companion",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

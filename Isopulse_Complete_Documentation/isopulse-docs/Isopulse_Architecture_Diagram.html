@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Isopulse — System Architecture & Workflow</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600;700&display=swap');
+
+  :root {
+    --bg:        #0a0d14;
+    --surface:   #111520;
+    --border:    #1e2535;
+    --accent:    #4fffb0;
+    --accent2:   #5b8dff;
+    --accent3:   #ff6b6b;
+    --amber:     #ffc04a;
+    --muted:     #4a556b;
+    --text:      #e2e8f0;
+    --subtext:   #7c89a0;
+    --mono:      'Space Mono', monospace;
+    --sans:      'DM Sans', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 40px 24px 80px;
+    line-height: 1.5;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    text-align: center;
+    margin-bottom: 64px;
+  }
+  .header .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+  .header h1 {
+    font-size: clamp(28px, 4vw, 48px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, #fff 0%, var(--accent) 60%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+  .header .sub {
+    color: var(--subtext);
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  /* ── NAV TABS ── */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 48px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 6px;
+    max-width: 680px;
+    margin-left: auto;
+    margin-right: auto;
+    margin-bottom: 48px;
+  }
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 10px 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--subtext);
+    cursor: pointer;
+    border-radius: 8px;
+    transition: all 0.2s;
+    border: none;
+    background: transparent;
+  }
+  .tab:hover { color: var(--text); background: var(--border); }
+  .tab.active {
+    background: var(--accent);
+    color: #0a0d14;
+    font-weight: 700;
+  }
+
+  /* ── PANEL ── */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ── ARCH DIAGRAM ── */
+  .arch-grid {
+    display: grid;
+    gap: 0;
+    max-width: 860px;
+    margin: 0 auto;
+  }
+
+  .arch-layer {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px 28px;
+    margin-bottom: 0;
+    background: var(--surface);
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .arch-layer:hover { border-color: var(--muted); }
+  .arch-layer::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .arch-layer:hover::before { opacity: 1; }
+
+  .arch-layer.wearable   { border-color: #2a3548; }
+  .arch-layer.companion  { border-color: #2a3548; }
+  .arch-layer.hconnect   { border-color: #1d3a4f; background: #0d1c28; }
+  .arch-layer.app        { border-color: #1a3a2a; background: #0a1d14; border-width: 2px; }
+  .arch-layer.surfaces   { border-color: #2a2a45; background: #0d0d24; }
+
+  .layer-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .layer-label .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .wearable   .dot { background: var(--muted); }
+  .companion  .dot { background: var(--muted); }
+  .hconnect   .dot { background: var(--accent2); }
+  .app        .dot { background: var(--accent); }
+  .surfaces   .dot { background: var(--amber); }
+
+  .layer-title {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    letter-spacing: -0.01em;
+  }
+  .layer-desc {
+    font-size: 13px;
+    color: var(--subtext);
+    margin-bottom: 16px;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--border);
+    color: var(--subtext);
+    border: 1px solid transparent;
+    transition: all 0.15s;
+    cursor: default;
+  }
+  .chip:hover { border-color: var(--muted); color: var(--text); }
+  .chip.green { background: #0f2a1c; color: #4fffb0; border-color: #1a4a30; }
+  .chip.blue  { background: #0d1a33; color: #5b8dff; border-color: #152b52; }
+  .chip.amber { background: #2a1e00; color: #ffc04a; border-color: #4a3500; }
+  .chip.red   { background: #2a0f0f; color: #ff8080; border-color: #4a1a1a; }
+
+  /* arrow between layers */
+  .arrow-down {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    padding: 12px 0;
+  }
+  .arrow-down .arrow-line {
+    width: 2px;
+    height: 28px;
+    background: linear-gradient(to bottom, var(--border), var(--muted));
+  }
+  .arrow-down .arrow-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    margin: 4px 0;
+  }
+  .arrow-down .arrow-head {
+    width: 0; height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 8px solid var(--muted);
+  }
+
+  /* inner modules grid */
+  .modules-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .module-box {
+    background: #0d1a10;
+    border: 1px solid #1a3a22;
+    border-radius: 10px;
+    padding: 12px 14px;
+    transition: all 0.2s;
+    cursor: default;
+  }
+  .module-box:hover {
+    border-color: var(--accent);
+    background: #0f2018;
+    transform: translateY(-1px);
+  }
+  .module-box .mod-name {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    margin-bottom: 4px;
+    font-weight: 700;
+  }
+  .module-box .mod-layer {
+    font-size: 11px;
+    color: var(--subtext);
+  }
+
+  /* ── WORKFLOW ── */
+  .flow-container {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  .flow-section {
+    margin-bottom: 40px;
+  }
+  .flow-section-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .flow-section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .flow-steps {
+    position: relative;
+  }
+  .flow-steps::before {
+    content: '';
+    position: absolute;
+    left: 18px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: linear-gradient(to bottom, var(--accent), var(--accent2), var(--border));
+    border-radius: 2px;
+  }
+  .flow-step {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 4px;
+    position: relative;
+    align-items: flex-start;
+  }
+  .flow-step .step-num {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    flex-shrink: 0;
+    position: relative;
+    z-index: 1;
+    transition: all 0.2s;
+  }
+  .flow-step:hover .step-num {
+    border-color: var(--accent);
+    background: #0f2018;
+    transform: scale(1.05);
+  }
+  .flow-step .step-content {
+    padding: 8px 0 20px;
+  }
+  .flow-step .step-title {
+    font-weight: 600;
+    font-size: 15px;
+    margin-bottom: 4px;
+    color: var(--text);
+  }
+  .flow-step .step-desc {
+    font-size: 13px;
+    color: var(--subtext);
+    line-height: 1.6;
+  }
+  .flow-step .step-tag {
+    display: inline-block;
+    margin-top: 8px;
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: var(--border);
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+  .flow-step .step-tag.green { background: #0f2a1c; color: var(--accent); }
+  .flow-step .step-tag.blue  { background: #0d1a33; color: var(--accent2); }
+
+  /* ── DATA MODEL PANEL ── */
+  .data-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  .data-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    transition: all 0.2s;
+  }
+  .data-card:hover {
+    border-color: var(--muted);
+    transform: translateY(-2px);
+  }
+  .data-card .card-title {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .data-card .field {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 5px 0;
+    border-bottom: 1px solid #161d29;
+    font-size: 12px;
+  }
+  .data-card .field:last-child { border-bottom: none; }
+  .data-card .field-name { color: var(--subtext); font-family: var(--mono); }
+  .data-card .field-type {
+    color: var(--amber);
+    font-family: var(--mono);
+    font-size: 11px;
+    background: #2a1e00;
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+  .data-card .field-type.nullable { color: var(--muted); background: var(--border); }
+
+  /* ── SCORE FORMULA ── */
+  .formula-section {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  .formula-bar-wrap {
+    margin-bottom: 12px;
+  }
+  .formula-bar-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .formula-bar-label .signal-name {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .formula-bar-label .signal-weight {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--accent);
+  }
+  .formula-bar-track {
+    height: 10px;
+    background: var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .formula-bar-fill {
+    height: 100%;
+    border-radius: 10px;
+    transition: width 1s ease;
+  }
+
+  .score-bands {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-top: 32px;
+  }
+  .score-band {
+    padding: 16px 20px;
+    border-radius: 12px;
+    border: 1px solid;
+  }
+  .score-band .band-state { font-weight: 700; font-size: 16px; margin-bottom: 4px; }
+  .score-band .band-range { font-family: var(--mono); font-size: 13px; }
+  .band-strong  { background: #0f2a18; border-color: #1a4a2c; color: #4fffb0; }
+  .band-stable  { background: #0d1e33; border-color: #152e52; color: #5b8dff; }
+  .band-low     { background: #241c08; border-color: #403010; color: #ffc04a; }
+  .band-rest    { background: #2a0f0f; border-color: #4a1a1a; color: #ff8080; }
+
+  /* footer */
+  .footer {
+    text-align: center;
+    margin-top: 72px;
+    padding-top: 32px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="eyebrow">Product Architecture Document</div>
+  <h1>Isopulse</h1>
+  <p class="sub">System Design · Workflow · Data Models · Recovery Engine</p>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('arch')">Architecture</button>
+  <button class="tab" onclick="switchTab('workflow')">Workflow</button>
+  <button class="tab" onclick="switchTab('data')">Data Models</button>
+  <button class="tab" onclick="switchTab('engine')">Recovery Engine</button>
+</div>
+
+<!-- ═══ ARCHITECTURE PANEL ═══ -->
+<div id="panel-arch" class="panel active">
+  <div class="arch-grid">
+
+    <!-- Layer 1: Wearable -->
+    <div class="arch-layer wearable">
+      <div class="layer-label"><span class="dot"></span> Layer 1 — Physical Device</div>
+      <div class="layer-title">Wearable Device</div>
+      <div class="layer-desc">Smart band or smartwatch worn by the user. Continuously collects biometric data.</div>
+      <div class="chips">
+        <span class="chip">boAt Wave / Xtend</span>
+        <span class="chip">Noise ColorFit</span>
+        <span class="chip">Realme Band</span>
+        <span class="chip">Samsung Galaxy Watch</span>
+        <span class="chip">Mi Band / Smart Band</span>
+        <span class="chip">Wear OS devices</span>
+      </div>
+    </div>
+
+    <div class="arrow-down">
+      <div class="arrow-line"></div>
+      <div class="arrow-label">Bluetooth BLE sync</div>
+      <div class="arrow-line"></div>
+      <div class="arrow-head"></div>
+    </div>
+
+    <!-- Layer 2: Companion App -->
+    <div class="arch-layer companion">
+      <div class="layer-label"><span class="dot"></span> Layer 2 — Companion App</div>
+      <div class="layer-title">Wearable Companion App</div>
+      <div class="layer-desc">OEM apps that sync data from wearable to Android and write to Health Connect.</div>
+      <div class="chips">
+        <span class="chip">Samsung Health</span>
+        <span class="chip">boAt Crest</span>
+        <span class="chip">NoiseFit</span>
+        <span class="chip">Zepp / Amazfit</span>
+        <span class="chip">Mi Fitness</span>
+        <span class="chip">Google Fit</span>
+      </div>
+    </div>
+
+    <div class="arrow-down">
+      <div class="arrow-line"></div>
+      <div class="arrow-label">Writes to Health Connect</div>
+      <div class="arrow-line"></div>
+      <div class="arrow-head"></div>
+    </div>
+
+    <!-- Layer 3: Health Connect -->
+    <div class="arch-layer hconnect">
+      <div class="layer-label"><span class="dot"></span> Layer 3 — Android Health Platform</div>
+      <div class="layer-title" style="color: #5b8dff">Health Connect</div>
+      <div class="layer-desc">Android's unified, user-permissioned, on-device health data store. Isopulse reads (never writes) from here.</div>
+      <div class="chips">
+        <span class="chip blue">HeartRateRecord</span>
+        <span class="chip blue">StepsRecord</span>
+        <span class="chip blue">OxygenSaturationRecord</span>
+        <span class="chip blue">SleepSessionRecord</span>
+        <span class="chip blue">RestingHeartRateRecord</span>
+        <span class="chip blue">RespiratoryRateRecord</span>
+      </div>
+    </div>
+
+    <div class="arrow-down">
+      <div class="arrow-line"></div>
+      <div class="arrow-label">Read-only (permissioned)</div>
+      <div class="arrow-line"></div>
+      <div class="arrow-head"></div>
+    </div>
+
+    <!-- Layer 4: Isopulse App -->
+    <div class="arch-layer app">
+      <div class="layer-label"><span class="dot"></span> Layer 4 — Isopulse App (On-Device Intelligence)</div>
+      <div class="layer-title" style="color: var(--accent)">Isopulse Android App</div>
+      <div class="layer-desc">All intelligence runs locally. No network. No backend. No login.</div>
+
+      <div style="font-family: var(--mono); font-size: 11px; color: var(--subtext); margin: 16px 0 10px; letter-spacing: 0.1em; text-transform: uppercase;">Data Layer</div>
+      <div class="chips" style="margin-bottom: 16px;">
+        <span class="chip green">HealthConnectManager</span>
+        <span class="chip green">VitalsRepository</span>
+        <span class="chip green">Room Database</span>
+        <span class="chip green">VitalSyncWorker</span>
+        <span class="chip green">GuardianForegroundService</span>
+        <span class="chip green">NotificationEngine</span>
+      </div>
+
+      <div style="font-family: var(--mono); font-size: 11px; color: var(--subtext); margin: 8px 0 10px; letter-spacing: 0.1em; text-transform: uppercase;">Domain Layer</div>
+      <div class="chips" style="margin-bottom: 16px;">
+        <span class="chip green">BaselineEngine</span>
+        <span class="chip green">RecoveryEngine</span>
+        <span class="chip green">InsightEngine</span>
+        <span class="chip green">GuardianMomentsEngine</span>
+        <span class="chip green">NotificationPersonalityEngine</span>
+      </div>
+
+      <div style="font-family: var(--mono); font-size: 11px; color: var(--subtext); margin: 8px 0 10px; letter-spacing: 0.1em; text-transform: uppercase;">Presentation Layer</div>
+      <div class="chips">
+        <span class="chip green">HomeViewModel</span>
+        <span class="chip green">SettingsViewModel</span>
+        <span class="chip green">Jetpack Compose UI</span>
+        <span class="chip green">WorkManager</span>
+        <span class="chip green">Hilt DI</span>
+      </div>
+    </div>
+
+    <div class="arrow-down">
+      <div class="arrow-line"></div>
+      <div class="arrow-label">Renders to user</div>
+      <div class="arrow-line"></div>
+      <div class="arrow-head"></div>
+    </div>
+
+    <!-- Layer 5: User Surfaces -->
+    <div class="arch-layer surfaces">
+      <div class="layer-label"><span class="dot"></span> Layer 5 — User Surfaces</div>
+      <div class="layer-title" style="color: var(--amber)">What the User Sees</div>
+      <div class="layer-desc">The notification is the primary product. The app screen is secondary.</div>
+      <div class="chips">
+        <span class="chip amber">Persistent Notification (primary)</span>
+        <span class="chip amber">Home Screen</span>
+        <span class="chip amber">Settings Screen</span>
+        <span class="chip amber">Wear OS Mirror (auto)</span>
+        <span class="chip amber">Band Notification Mirror (auto)</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══ WORKFLOW PANEL ═══ -->
+<div id="panel-workflow" class="panel">
+  <div class="flow-container">
+
+    <!-- Background Sync -->
+    <div class="flow-section">
+      <div class="flow-section-title">Background Sync Workflow (Every 30–60 min)</div>
+      <div class="flow-steps">
+        <div class="flow-step">
+          <div class="step-num">01</div>
+          <div class="step-content">
+            <div class="step-title">WorkManager triggers VitalSyncWorker</div>
+            <div class="step-desc">Periodic job runs every 30–60 minutes. Survives app close and phone restart. Battery-aware.</div>
+            <span class="step-tag green">WorkManager</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">02</div>
+          <div class="step-content">
+            <div class="step-title">HealthConnectManager reads data</div>
+            <div class="step-desc">Reads last 24–48h of HR, Steps, SpO2, Sleep, Resting HR from Health Connect. Gracefully skips unavailable types.</div>
+            <span class="step-tag blue">Health Connect</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">03</div>
+          <div class="step-content">
+            <div class="step-title">VitalsRepository saves reading to Room</div>
+            <div class="step-desc">New VitalReading entity persisted. Old readings beyond retention window purged.</div>
+            <span class="step-tag green">Room Database</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">04</div>
+          <div class="step-content">
+            <div class="step-title">BaselineEngine updates personal baseline</div>
+            <div class="step-desc">Computes rolling 7-day average, min, max per metric. Activates after 5+ readings per metric. Saves to baseline_metrics table.</div>
+            <span class="step-tag green">BaselineEngine</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">05</div>
+          <div class="step-content">
+            <div class="step-title">RecoveryEngine calculates score</div>
+            <div class="step-desc">Weighted 5-signal formula produces score 0–100. Maps to state: STRONG / STABLE / SLIGHTLY_LOW / NEEDS_REST / NO_DATA.</div>
+            <span class="step-tag green">RecoveryEngine</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">06</div>
+          <div class="step-content">
+            <div class="step-title">InsightEngine selects message</div>
+            <div class="step-desc">Picks the right human insight from message bank based on state, tone, and comeback detection.</div>
+            <span class="step-tag green">InsightEngine</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">07</div>
+          <div class="step-content">
+            <div class="step-title">GuardianMomentsEngine checks for patterns</div>
+            <div class="step-desc">Looks for recovery streaks, sleep consistency, HR improvement, activity balance, or comebacks. Triggers moment if detected.</div>
+            <span class="step-tag green">GuardianMomentsEngine</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">08</div>
+          <div class="step-content">
+            <div class="step-title">NotificationPersonalityEngine composes content</div>
+            <div class="step-desc">Selects tone, emoji, phrase. Applies anti-repetition and fatigue rules. Checks Calm Mode.</div>
+            <span class="step-tag green">PersonalityEngine</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">09</div>
+          <div class="step-content">
+            <div class="step-title">NotificationEngine updates persistent notification</div>
+            <div class="step-desc">Silent update to status notification. Posts Guardian Moment notification if triggered. Wear OS mirrors automatically.</div>
+            <span class="step-tag green">NotificationEngine</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- First Launch -->
+    <div class="flow-section">
+      <div class="flow-section-title">First Launch Flow (Onboarding)</div>
+      <div class="flow-steps">
+        <div class="flow-step">
+          <div class="step-num">1</div>
+          <div class="step-content"><div class="step-title">Welcome Screen</div><div class="step-desc">Brand first impression. Value proposition. No permissions yet.</div></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">2</div>
+          <div class="step-content"><div class="step-title">Why Isopulse Exists</div><div class="step-desc">Emotional value: "one simple answer about your body."</div></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">3</div>
+          <div class="step-content"><div class="step-title">Medical Disclaimer (Gate)</div><div class="step-desc">Must be accepted. Cannot be skipped. Persisted to Room.</div><span class="step-tag">Required Gate</span></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">4</div>
+          <div class="step-content"><div class="step-title">Health Connect Permission</div><div class="step-desc">Explains what data is read and why. Launches Health Connect permission UI.</div><span class="step-tag blue">Health Connect SDK</span></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">5</div>
+          <div class="step-content"><div class="step-title">Notification Permission</div><div class="step-desc">POST_NOTIFICATIONS request (Android 13+). Degraded mode if denied.</div><span class="step-tag">Android 13+</span></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">6</div>
+          <div class="step-content"><div class="step-title">OEM Battery Guide</div><div class="step-desc">Detects manufacturer. Shows Xiaomi / Samsung / Realme / Vivo specific steps. Can be dismissed.</div><span class="step-tag green">OEM Detection</span></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-num">7</div>
+          <div class="step-content"><div class="step-title">Start Isopulse</div><div class="step-desc">Launches ForegroundService, enqueues WorkManager, marks onboarding complete. Navigate to Home.</div><span class="step-tag green">Service Start</span></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══ DATA MODELS PANEL ═══ -->
+<div id="panel-data" class="panel">
+  <div class="data-grid">
+
+    <div class="data-card">
+      <div class="card-title">VitalReading</div>
+      <div class="field"><span class="field-name">heartRate</span><span class="field-type nullable">Double?</span></div>
+      <div class="field"><span class="field-name">restingHeartRate</span><span class="field-type nullable">Double?</span></div>
+      <div class="field"><span class="field-name">spo2</span><span class="field-type nullable">Double?</span></div>
+      <div class="field"><span class="field-name">steps</span><span class="field-type nullable">Long?</span></div>
+      <div class="field"><span class="field-name">sleepMinutes</span><span class="field-type nullable">Int?</span></div>
+      <div class="field"><span class="field-name">sleepQuality</span><span class="field-type nullable">SleepQuality?</span></div>
+      <div class="field"><span class="field-name">respiratoryRate</span><span class="field-type nullable">Double?</span></div>
+      <div class="field"><span class="field-name">timestamp</span><span class="field-type">Long</span></div>
+    </div>
+
+    <div class="data-card">
+      <div class="card-title">RecoveryResult</div>
+      <div class="field"><span class="field-name">score</span><span class="field-type">Int (0–100)</span></div>
+      <div class="field"><span class="field-name">state</span><span class="field-type">RecoveryState</span></div>
+      <div class="field"><span class="field-name">sleepComponent</span><span class="field-type nullable">Int? (0–30)</span></div>
+      <div class="field"><span class="field-name">restingHrComponent</span><span class="field-type nullable">Int? (0–25)</span></div>
+      <div class="field"><span class="field-name">heartRateComponent</span><span class="field-type nullable">Int? (0–20)</span></div>
+      <div class="field"><span class="field-name">activityComponent</span><span class="field-type nullable">Int? (0–15)</span></div>
+      <div class="field"><span class="field-name">spo2Component</span><span class="field-type nullable">Int? (0–10)</span></div>
+      <div class="field"><span class="field-name">reasons</span><span class="field-type">List&lt;String&gt;</span></div>
+      <div class="field"><span class="field-name">timestamp</span><span class="field-type">Long</span></div>
+    </div>
+
+    <div class="data-card">
+      <div class="card-title">GuardianMoment</div>
+      <div class="field"><span class="field-name">title</span><span class="field-type">String</span></div>
+      <div class="field"><span class="field-name">message</span><span class="field-type">String</span></div>
+      <div class="field"><span class="field-name">type</span><span class="field-type">GuardianMomentType</span></div>
+      <div class="field"><span class="field-name">triggeredAt</span><span class="field-type">Long</span></div>
+      <div class="field"><span class="field-name">shownInApp</span><span class="field-type">Boolean</span></div>
+      <div class="field"><span class="field-name">shownInNotification</span><span class="field-type">Boolean</span></div>
+    </div>
+
+    <div class="data-card">
+      <div class="card-title">BaselineMetric</div>
+      <div class="field"><span class="field-name">metricName</span><span class="field-type">String (unique)</span></div>
+      <div class="field"><span class="field-name">averageValue</span><span class="field-type">Double</span></div>
+      <div class="field"><span class="field-name">minValue</span><span class="field-type">Double</span></div>
+      <div class="field"><span class="field-name">maxValue</span><span class="field-type">Double</span></div>
+      <div class="field"><span class="field-name">dataPointCount</span><span class="field-type">Int</span></div>
+      <div class="field"><span class="field-name">updatedAt</span><span class="field-type">Long</span></div>
+    </div>
+
+    <div class="data-card">
+      <div class="card-title">NotificationContent</div>
+      <div class="field"><span class="field-name">title</span><span class="field-type">String</span></div>
+      <div class="field"><span class="field-name">body</span><span class="field-type">String</span></div>
+      <div class="field"><span class="field-name">emoji</span><span class="field-type">String</span></div>
+      <div class="field"><span class="field-name">tone</span><span class="field-type">NotificationTone</span></div>
+      <div class="field"><span class="field-name">priority</span><span class="field-type">NotificationPriority</span></div>
+    </div>
+
+    <div class="data-card">
+      <div class="card-title">Enums</div>
+      <div class="field"><span class="field-name">RecoveryState</span><span class="field-type">5 states</span></div>
+      <div class="field"><span class="field-name">SleepQuality</span><span class="field-type">4 values</span></div>
+      <div class="field"><span class="field-name">GuardianMomentType</span><span class="field-type">5 types</span></div>
+      <div class="field"><span class="field-name">NotificationTone</span><span class="field-type">4 modes</span></div>
+      <div class="field"><span class="field-name">NotificationPriority</span><span class="field-type">3 levels</span></div>
+      <div class="field"><span class="field-name">TimeOfDay</span><span class="field-type">4 periods</span></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══ RECOVERY ENGINE PANEL ═══ -->
+<div id="panel-engine" class="panel">
+  <div class="formula-section">
+
+    <div class="flow-section-title" style="margin-bottom: 28px;">Recovery Score Formula — 5 Weighted Signals</div>
+
+    <div class="formula-bar-wrap">
+      <div class="formula-bar-label">
+        <span class="signal-name">💤 Sleep Quality & Duration</span>
+        <span class="signal-weight">30 pts</span>
+      </div>
+      <div class="formula-bar-track"><div class="formula-bar-fill" style="width:30%; background: linear-gradient(90deg, #4fffb0, #2ad98a);"></div></div>
+    </div>
+
+    <div class="formula-bar-wrap">
+      <div class="formula-bar-label">
+        <span class="signal-name">❤️ Resting Heart Rate Trend</span>
+        <span class="signal-weight">25 pts</span>
+      </div>
+      <div class="formula-bar-track"><div class="formula-bar-fill" style="width:25%; background: linear-gradient(90deg, #5b8dff, #3a6ae0);"></div></div>
+    </div>
+
+    <div class="formula-bar-wrap">
+      <div class="formula-bar-label">
+        <span class="signal-name">📈 Heart Rate Deviation</span>
+        <span class="signal-weight">20 pts</span>
+      </div>
+      <div class="formula-bar-track"><div class="formula-bar-fill" style="width:20%; background: linear-gradient(90deg, #5b8dff, #3a6ae0);"></div></div>
+    </div>
+
+    <div class="formula-bar-wrap">
+      <div class="formula-bar-label">
+        <span class="signal-name">👟 Activity Load (Steps)</span>
+        <span class="signal-weight">15 pts</span>
+      </div>
+      <div class="formula-bar-track"><div class="formula-bar-fill" style="width:15%; background: linear-gradient(90deg, #ffc04a, #e0a030);"></div></div>
+    </div>
+
+    <div class="formula-bar-wrap">
+      <div class="formula-bar-label">
+        <span class="signal-name">🫁 SpO2 Wellness</span>
+        <span class="signal-weight">10 pts</span>
+      </div>
+      <div class="formula-bar-track"><div class="formula-bar-fill" style="width:10%; background: linear-gradient(90deg, #ff8080, #e05050);"></div></div>
+    </div>
+
+    <div style="font-family: var(--mono); font-size: 11px; color: var(--subtext); margin-top: 20px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; line-height: 1.8;">
+      <span style="color: var(--accent);">Rule:</span> If a signal is unavailable (device doesn't support it), its weight is redistributed proportionally to available signals.<br>
+      <span style="color: var(--accent);">Minimum:</span> At least 2 signals must be present to produce a valid score. Otherwise → NO_DATA state.<br>
+      <span style="color: var(--accent);">Baseline:</span> First 7 days use safe population defaults. After 7 days → personal rolling baseline.
+    </div>
+
+    <div class="score-bands">
+      <div class="score-band band-strong">
+        <div class="band-state">💪 STRONG</div>
+        <div class="band-range">Score: 80 – 100</div>
+      </div>
+      <div class="score-band band-stable">
+        <div class="band-state">👌 STABLE</div>
+        <div class="band-range">Score: 60 – 79</div>
+      </div>
+      <div class="score-band band-low">
+        <div class="band-state">🌙 SLIGHTLY LOW</div>
+        <div class="band-range">Score: 40 – 59</div>
+      </div>
+      <div class="score-band band-rest">
+        <div class="band-state">🙏 NEEDS REST</div>
+        <div class="band-range">Score: 0 – 39</div>
+      </div>
+    </div>
+
+    <div style="margin-top: 32px;">
+      <div class="flow-section-title">Baseline Engine — Two Modes</div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+        <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px;">
+          <div style="font-family: var(--mono); font-size: 12px; color: var(--amber); margin-bottom: 10px; font-weight: 700;">DAYS 1–7: BOOTSTRAP MODE</div>
+          <div style="font-size: 13px; color: var(--subtext); line-height: 1.7;">
+            Uses safe population reference ranges.<br>
+            HR: 60–100 bpm<br>
+            Resting HR: 50–80 bpm<br>
+            SpO2: 95–100%<br>
+            Steps: 4,000–12,000<br>
+            Sleep: 6–9 hours
+          </div>
+        </div>
+        <div style="background: #0a1d14; border: 1px solid #1a3a22; border-radius: 12px; padding: 20px;">
+          <div style="font-family: var(--mono); font-size: 12px; color: var(--accent); margin-bottom: 10px; font-weight: 700;">DAY 7+: PERSONAL BASELINE</div>
+          <div style="font-size: 13px; color: var(--subtext); line-height: 1.7;">
+            7-day rolling average per metric.<br>
+            Minimum 5 readings to activate.<br>
+            Deviation scored against YOUR normal.<br>
+            Significantly more accurate.<br>
+            Updates every sync cycle.
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="footer">
+  ISOPULSE — INTERNAL ARCHITECTURE DOCUMENT — V1.0 — CONFIDENTIAL
+</div>
+
+<script>
+function switchTab(id) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + id).classList.add('active');
+  event.target.classList.add('active');
+}
+</script>
+</body>
+</html>
